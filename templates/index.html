@@ -139,7 +139,8 @@
 <div id="rotateHint">📱 Rotate your phone to landscape</div>
 
 <script>
-    const socket = io();
+    // no long-polling: its requests could reach different server instances on Vercel
+    const socket = io({ transports: ['websocket'] });
     const $ = (id) => document.getElementById(id);
     const canvas = $('gameCanvas');
     const ctx = canvas.getContext('2d');

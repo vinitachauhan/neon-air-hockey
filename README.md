@@ -32,6 +32,12 @@ Free plan limits:
 - It only has 0.1 CPU core, so the game may lag with 4 players. If it does, choose a bigger plan on Render.
 - It includes 5 GB of data per month. One room with 4 players uses about 0.27 GB per hour, so that is roughly 18 hours of play.
 
+## Vercel
+
+Live at https://neon-air-hockey-brown.vercel.app. Settings are in [vercel.json](vercel.json), and `vercel deploy --prod` publishes a new version.
+
+Vercel closes every connection after 5 minutes on the free plan. Players reconnect in about a second, but usually on a new server instance, so the score restarts from 0:0. Players who joined at different times can end up in separate copies of the room for a while. For matches longer than 5 minutes, use a host that keeps one server running, such as Render.
+
 ## Room codes
 
 - **Create Room** gives you a 4-character code, shown on the 🔗 button at the top.
