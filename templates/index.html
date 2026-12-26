@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#0b0f19">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/static/icon-192.png">
+    <link rel="apple-touch-icon" href="/static/icon-192.png">
+    <title>Neon Air Hockey 4P</title>
+    <script src="/static/socket.io.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+        body {
+            background: #0b0f19;
+            color: #fff;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            touch-action: none;
+            overscroll-behavior: none;
+        }
+        #top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            width: 95vw;
+            max-width: 900px;
+            font-size: 14px;
+        }
+        #top-bar > * { flex: 1; }
+        #scoreBoard { text-align: center; font-size: 24px; font-weight: 800; }
+        #buttons { display: flex; justify-content: flex-end; gap: 6px; }
+        .badge {
+            padding: 5px 12px;
+            border-radius: 20px;
+            border: 2px solid transparent;
+            font-weight: bold;
+            background: rgba(255,255,255,0.1);
+            white-space: nowrap;
+        }
+        .red { color: #ff3b5c; }
+        .blue { color: #00d2ff; }
+        button {
+            background: linear-gradient(45deg, #0077b6, #3a5bd5);
+            border: none;
+            color: white;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-weight: bold;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        #installBtn { background: linear-gradient(45deg, #00ff88, #00b09b); color: #000; }
+        [hidden] { display: none !important; }
+        canvas {
+            background: #111827;
+            border: 3px solid #38bdf8;
+            border-radius: 12px;
+            box-shadow: 0 0 25px rgba(56, 189, 248, 0.35);
+            /* 900:540 अनुपात बनाए रखते हुए स्क्रीन भरें */
+            width: min(96vw, calc((100vh - 60px) * 5 / 3));
+            width: min(96vw, calc((100dvh - 60px) * 5 / 3));
+            touch-action: none;
+        }
+        #lobby {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            background: #0b0f19;
+        }
+        #lobby h1 { font-size: 28px; text-shadow: 0 0 18px #38bdf8; }
+        #lobby button { font-size: 17px; padding: 12px 22px; }
+        #joinForm { display: flex; gap: 8px; }
+        #codeInput {
+            width: 130px;
+            padding: 10px;
+            font-size: 20px;
+            font-weight: bold;
+            letter-spacing: 4px;
+            text-align: center;
+            text-transform: uppercase;
+            color: #fff;
+            background: #111827;
+            border: 2px solid #38bdf8;
+            border-radius: 8px;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        #codeInput::placeholder { color: #64748b; }
+        #lobbyMsg { min-height: 22px; color: #ff8a9d; }
+        #rotateHint { display: none; font-size: 14px; opacity: 0.8; }
+        @media (orientation: portrait) and (max-width: 700px) {
+            #rotateHint { display: block; }
+            #top-bar { flex-wrap: wrap; }
+            #buttons { flex-basis: 100%; justify-content: center; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="lobby">
+    <h1>Neon Air Hockey</h1>
+    <button id="createBtn">➕ नया Room बनाएँ</button>
+    <form id="joinForm">
+        <input id="codeInput" maxlength="4" placeholder="CODE" aria-label="Room code"
+               autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button>Join</button>
+    </form>
+    <div id="lobbyMsg" role="status"></div>
+</div>
+
+<div id="top-bar">
+    <div><span id="playerInfo" class="badge">Connecting...</span></div>
+    <div id="scoreBoard"><span id="redScore" class="red">0</span> : <span id="blueScore" class="blue">0</span></div>
+    <div id="buttons">
+        <button id="installBtn" hidden>📲 Install</button>
+        <button id="shareBtn" title="दोस्तों को बुलाएँ"></button>
+        <button id="restartBtn">🔄 Restart</button>
+        <button id="leaveBtn" title="Room छोड़ें" aria-label="Room छोड़ें">🚪</button>
+    </div>
+</div>
+
+<canvas id="gameCanvas" width="900" height="540"></canvas>
+<div id="rotateHint">📱 फोन को आड़ा (landscape) घुमाएँ</div>
+
+<script>
+    const socket = io();
+    const $ = (id) => document.getElementById(id);
+    const canvas = $('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const PADDLE_R = 26, PUCK_R = 15, GOAL_H = 170;
+
+    let mySlot = -1;
+    let state = null;
+    let roomCode = null;  // null = lobby में हैं
+
+    // ---------- साउंड (Web Audio, कोई MP3 नहीं) ----------
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const SOUNDS = {
+        hit:  { type: 'sine',     from: 420, to: 420, len: 0.08 },
+        wall: { type: 'sine',     from: 240, to: 240, len: 0.06 },
+        goal: { type: 'triangle', from: 600, to: 900, len: 0.35 },
+    };
+    function playSound(name) {
+        // ब्राउज़र पहले टच से पहले आवाज़ नहीं चलने देता
+        if (audioCtx.state !== 'running') return;
+        const s = SOUNDS[name], t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = s.type;
+        osc.frequency.setValueAtTime(s.from, t);
+        osc.frequency.exponentialRampToValueAtTime(s.to, t + s.len);
+        gain.gain.setValueAtTime(0.4, t);
+        gain.gain.exponentialRampToValueAtTime(0.01, t + s.len);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + s.len);
+    }
+    for (const ev of ['pointerdown', 'pointerup']) {
+        window.addEventListener(ev, () => {
+            if (audioCtx.state !== 'running') audioCtx.resume();
+        });
+    }
+
+    // ---------- सर्वर से जुड़ाव ----------
+    function join(code, create) {
+        $('lobbyMsg').textContent = 'जुड़ रहे हैं...';
+        socket.emit('join_game', { code, create }, (res) => {
+            if (res.error) {
+                showLobby(res.error);
+                return;
+            }
+            roomCode = res.code;
+            history.replaceState(null, '', '/?room=' + roomCode);
+            $('shareBtn').textContent = '🔗 ' + roomCode;
+            $('codeInput').blur();
+            $('lobby').hidden = true;
+            onAssigned(res);
+        });
+    }
+    function showLobby(msg = '') {
+        roomCode = state = null;
+        mySlot = -1;
+        history.replaceState(null, '', '/');
+        $('lobbyMsg').textContent = msg;
+        $('lobby').hidden = false;
+    }
+
+    // लिंक से आए हों या नेटवर्क टूटकर वापस जुड़ा हो, सीधे उसी room में जाएँ
+    socket.on('connect', () => {
+        const code = roomCode || new URLSearchParams(location.search).get('room');
+        if (code) join(code, true);
+    });
+    $('createBtn').addEventListener('click', () => join());
+    $('joinForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const code = $('codeInput').value.trim();
+        if (code) join(code);
+    });
+    $('leaveBtn').addEventListener('click', () => {
+        socket.emit('leave_game');
+        showLobby();
+    });
+    $('shareBtn').addEventListener('click', async () => {
+        const url = location.href;
+        // share और clipboard सिर्फ HTTPS/localhost पर मिलते हैं
+        if (navigator.share) {
+            navigator.share({ title: 'Neon Air Hockey', text: `Room code: ${roomCode}`, url }).catch(() => {});
+        } else if (navigator.clipboard) {
+            await navigator.clipboard.writeText(url);
+            $('shareBtn').textContent = '✅ Copied';
+            setTimeout(() => { $('shareBtn').textContent = '🔗 ' + roomCode; }, 1200);
+        } else {
+            prompt('यह लिंक दोस्तों को भेजें:', url);
+        }
+    });
+
+    function onAssigned(data) {
+        mySlot = data.slot;
+        const info = $('playerInfo');
+        info.textContent = mySlot === -1
+            ? '👀 Spectator'
+            : `You: P${mySlot + 1} (${data.team.toUpperCase()})`;
+        info.style.borderColor = data.color || 'transparent';
+    }
+    socket.on('player_assigned', onAssigned);
+    socket.on('disconnect', () => {
+        mySlot = -1;
+        $('playerInfo').textContent = 'Reconnecting...';
+    });
+    socket.on('state_update', (s) => {
+        if (!roomCode) return;
+        state = s;
+        $('redScore').textContent = s.scores.red;
+        $('blueScore').textContent = s.scores.blue;
+        s.sounds.forEach(playSound);
+    });
+    $('restartBtn').addEventListener('click', () => socket.emit('restart_game'));
+
+    // ---------- टच / माउस ----------
+    let target = null;
+    function onPointer(e) {
+        if (mySlot === -1 || !(e.buttons & 1)) return;
+        const rect = canvas.getBoundingClientRect();
+        const bx = canvas.clientLeft, by = canvas.clientTop;
+        target = {
+            x: (e.clientX - rect.left - bx) * W / canvas.clientWidth,
+            y: (e.clientY - rect.top - by) * H / canvas.clientHeight,
+        };
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+        canvas.setPointerCapture(e.pointerId);
+        onPointer(e);
+    });
+    canvas.addEventListener('pointermove', onPointer);
+
+    // ---------- ड्रॉइंग ----------
+    function circle(x, y, r) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+    }
+    function glowCircle(x, y, r, color) {
+        ctx.save();
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = color;
+        ctx.fillStyle = color;
+        circle(x, y, r);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, W, H);
+        ctx.textAlign = 'center';
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(W / 2, 0);
+        ctx.lineTo(W / 2, H);
+        ctx.stroke();
+        circle(W / 2, H / 2, 75);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ff3b5c';
+        ctx.fillRect(0, (H - GOAL_H) / 2, 10, GOAL_H);
+        ctx.fillStyle = '#00d2ff';
+        ctx.fillRect(W - 10, (H - GOAL_H) / 2, 10, GOAL_H);
+
+        if (!state) return;
+
+        for (const p of state.players) {
+            glowCircle(p.x, p.y, PADDLE_R, p.color);
+            ctx.fillStyle = '#0b0f19';
+            circle(p.x, p.y, 14);
+            ctx.fill();
+            if (p.slot === mySlot) {
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 3;
+                circle(p.x, p.y, PADDLE_R);
+                ctx.stroke();
+            }
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 13px sans-serif';
+            ctx.fillText(`P${p.slot + 1}`, p.x, p.y + 5);
+        }
+
+        glowCircle(state.puck.x, state.puck.y, PUCK_R, '#facc15');
+
+        if (state.winner) {
+            ctx.fillStyle = 'rgba(0,0,0,0.75)';
+            ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = state.winner === 'red' ? '#ff3b5c' : '#00d2ff';
+            ctx.font = 'bold 46px sans-serif';
+            ctx.fillText(`TEAM ${state.winner.toUpperCase()} WINS!`, W / 2, H / 2);
+            ctx.fillStyle = '#fff';
+            ctx.font = '20px sans-serif';
+            ctx.fillText('फिर से खेलने के लिए Restart दबाएँ', W / 2, H / 2 + 45);
+        }
+    }
+
+    let lastSent = 0;
+    function frame(now) {
+        if (target && now - lastSent > 14) {
+            socket.emit('move_paddle', target);  // 120Hz स्क्रीन पर भी ~60 बार/सेकंड
+            lastSent = now;
+            target = null;
+        }
+        draw();
+        requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    // ---------- PWA इंस्टॉल (सिर्फ HTTPS या localhost पर) ----------
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+
+    let installPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        installPrompt = e;
+        $('installBtn').hidden = false;
+    });
+    $('installBtn').addEventListener('click', () => {
+        installPrompt.prompt();
+        $('installBtn').hidden = true;
+    });
+</script>
+</body>
+</html>
