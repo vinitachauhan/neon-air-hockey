@@ -9,7 +9,7 @@ from flask import Flask, jsonify, render_template, request, send_from_directory
 from flask_socketio import SocketIO, join_room, leave_room
 
 app = Flask(__name__)
-# async_handlers=False: हर खिलाड़ी के move events उसी क्रम में प्रोसेस हों
+# async_handlers=False: process each player's move events in order
 socketio = SocketIO(app, async_mode="threading", async_handlers=False)
 
 WIDTH, HEIGHT = 900, 540
@@ -22,9 +22,9 @@ PADDLE_R = 26
 WINNING_SCORE = 7
 
 FPS = 60
-SUBSTEPS = 4  # तेज़ पैडल/पक एक-दूसरे के आर-पार न निकलें
+SUBSTEPS = 4  # keeps fast paddles and pucks from passing through each other
 MAX_PUCK_SPEED = 15
-MAX_PADDLE_SPEED = 45  # px प्रति फ्रेम
+MAX_PADDLE_SPEED = 45  # px per frame
 
 SLOTS = [
     {"team": "red", "x": 140, "y": HEIGHT * 0.33, "color": "#ff3b5c"},
@@ -33,23 +33,23 @@ SLOTS = [
     {"team": "blue", "x": WIDTH - 140, "y": HEIGHT * 0.67, "color": "#00ff88"},
 ]
 
-CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # O/0 और I/1 नहीं, ताकि code पढ़ने में गड़बड़ न हो
+CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no O/0 or I/1, so codes are easy to read
 CODE_LENGTH = 4
-MAX_ROOMS = 5  # load test: 5 भरे rooms ठीक चले, 10 पर गेम अटकने लगा
+MAX_ROOMS = 5  # load test: 5 full rooms ran fine, 10 made the game lag
 
-lock = threading.Lock()  # rooms और हर Room की state इसी lock के अंदर बदलें
+lock = threading.Lock()  # hold this to change rooms or any Room's state
 rooms = {}  # code -> Room
 sid_room = {}  # sid -> Room
 loop_started = False
 
 
 class Room:
-    """एक room = एक अलग मैच।"""
+    """One room = one separate match."""
 
     def __init__(self, code):
         self.code = code
         self.players = {}  # sid -> player
-        self.spectators = []  # जगह खाली होने का इंतज़ार कर रहे sid
+        self.spectators = []  # sids waiting for a free slot
         self.puck = {}
         self.scores = {}
         self.winner = None
@@ -94,7 +94,7 @@ class Room:
         in_goal_mouth = GOAL_TOP < self.puck["y"] < GOAL_BOTTOM
         past_wall_line = self.puck["x"] < WALL or self.puck["x"] > WIDTH - WALL
 
-        # गोल के अंदर जा चुका पक गोल के खंभों से टकराए, बाहर न खिसके
+        # a puck already inside the goal bounces off the posts instead of slipping out
         if past_wall_line:
             top, bottom = GOAL_TOP + PUCK_R, GOAL_BOTTOM - PUCK_R
         else:
@@ -130,7 +130,7 @@ class Room:
             self.winner = team
 
     def step(self):
-        """गेम को एक फ्रेम आगे बढ़ाता है और बजने वाली आवाज़ें लौटाता है।"""
+        """Advances the game by one frame and returns the sounds to play."""
         events = set()
         for _ in range(SUBSTEPS):
             if self.winner:
@@ -161,7 +161,7 @@ class Room:
         }
 
     def add(self, sid):
-        """खाली जगह हो तो खिलाड़ी, वरना दर्शक; player_assigned का डेटा लौटाता है।"""
+        """Adds a player if a slot is free, else a spectator; returns player_assigned data."""
         used = {p["slot"] for p in self.players.values()}
         slot = next((i for i in range(len(SLOTS)) if i not in used), None)
         if slot is None:
@@ -172,7 +172,7 @@ class Room:
         return {"slot": slot, "team": info["team"], "color": info["color"]}
 
     def remove(self, sid):
-        """दर्शक को जगह मिली हो तो (sid, player_assigned डेटा) लौटाता है।"""
+        """Returns (sid, player_assigned data) if a spectator got the free slot."""
         if sid in self.spectators:
             self.spectators.remove(sid)
         elif self.players.pop(sid, None) and self.spectators:
@@ -189,7 +189,7 @@ def game_loop():
         if delay > 0:
             time.sleep(delay)
         else:
-            next_tick = time.perf_counter()  # पिछड़ गए तो फ्रेम छोड़ दें
+            next_tick = time.perf_counter()  # running late: skip frames
 
         with lock:
             states = [(r.code, r.snapshot(r.step())) for r in rooms.values()]
@@ -211,7 +211,7 @@ def leave_current_room(sid):
             return
         promoted = room.remove(sid)
         if not room.players:
-            del rooms[room.code]  # आखिरी खिलाड़ी गया, room बंद
+            del rooms[room.code]  # last player left, close the room
     leave_room(room.code)
     if promoted:
         socketio.emit("player_assigned", promoted[1], to=promoted[0])
@@ -247,7 +247,7 @@ def manifest():
     )
 
 
-# service worker root से ही serve होना चाहिए ताकि पूरा ऐप उसके scope में आए
+# the service worker must be served from the root so its scope covers the whole app
 @app.route("/sw.js")
 def service_worker():
     return send_from_directory("static", "sw.js", max_age=0)
@@ -255,20 +255,20 @@ def service_worker():
 
 @socketio.on("join_game")
 def handle_join(data):
-    """code न हो तो नया room। create=True (शेयर लिंक/reconnect) बंद हो चुके room को फिर खोलता है।"""
+    """No code: new room. create=True (share link/reconnect) reopens a closed room."""
     global loop_started
     data = data if isinstance(data, dict) else {}
     code = str(data.get("code") or "").strip().upper()
     if code and (len(code) != CODE_LENGTH or any(c not in CODE_CHARS for c in code)):
-        return {"error": "Room code सही नहीं है"}
+        return {"error": "Invalid room code"}
 
     leave_current_room(request.sid)
     with lock:
         if code not in rooms:
             if code and not data.get("create"):
-                return {"error": "इस code का कोई room नहीं मिला"}
+                return {"error": "No room found with this code"}
             if len(rooms) >= MAX_ROOMS:
-                return {"error": "सर्वर भरा हुआ है, थोड़ी देर बाद कोशिश करें"}
+                return {"error": "Server is full, please try again later"}
             code = code or new_code()
             rooms[code] = Room(code)
         room = sid_room[request.sid] = rooms[code]
@@ -299,7 +299,7 @@ def handle_move(data):
         player = room and room.players.get(request.sid)
         if not player:
             return
-        # अपनी टीम के आधे कोर्ट में सीमित रखें
+        # keep the paddle in its own team's half
         if player["team"] == "red":
             low, high = WALL + PADDLE_R, WIDTH / 2 - PADDLE_R - 4
         else:
@@ -324,7 +324,7 @@ def handle_disconnect(*_):
 def lan_ip():
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
-            s.connect(("10.255.255.255", 1))  # UDP: कोई पैकेट नहीं जाता
+            s.connect(("10.255.255.255", 1))  # UDP: no packet is sent
             return s.getsockname()[0]
         except OSError:
             return "127.0.0.1"

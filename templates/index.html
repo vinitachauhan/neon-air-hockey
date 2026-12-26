@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -67,7 +67,7 @@
             border: 3px solid #38bdf8;
             border-radius: 12px;
             box-shadow: 0 0 25px rgba(56, 189, 248, 0.35);
-            /* 900:540 अनुपात बनाए रखते हुए स्क्रीन भरें */
+            /* fill the screen while keeping the 900:540 ratio */
             width: min(96vw, calc((100vh - 60px) * 5 / 3));
             width: min(96vw, calc((100dvh - 60px) * 5 / 3));
             touch-action: none;
@@ -115,7 +115,7 @@
 
 <div id="lobby">
     <h1>Neon Air Hockey</h1>
-    <button id="createBtn">➕ नया Room बनाएँ</button>
+    <button id="createBtn">➕ Create Room</button>
     <form id="joinForm">
         <input id="codeInput" maxlength="4" placeholder="CODE" aria-label="Room code"
                autocomplete="off" autocapitalize="characters" spellcheck="false">
@@ -129,14 +129,14 @@
     <div id="scoreBoard"><span id="redScore" class="red">0</span> : <span id="blueScore" class="blue">0</span></div>
     <div id="buttons">
         <button id="installBtn" hidden>📲 Install</button>
-        <button id="shareBtn" title="दोस्तों को बुलाएँ"></button>
+        <button id="shareBtn" title="Invite friends"></button>
         <button id="restartBtn">🔄 Restart</button>
-        <button id="leaveBtn" title="Room छोड़ें" aria-label="Room छोड़ें">🚪</button>
+        <button id="leaveBtn" title="Leave room" aria-label="Leave room">🚪</button>
     </div>
 </div>
 
 <canvas id="gameCanvas" width="900" height="540"></canvas>
-<div id="rotateHint">📱 फोन को आड़ा (landscape) घुमाएँ</div>
+<div id="rotateHint">📱 Rotate your phone to landscape</div>
 
 <script>
     const socket = io();
@@ -148,9 +148,9 @@
 
     let mySlot = -1;
     let state = null;
-    let roomCode = null;  // null = lobby में हैं
+    let roomCode = null;  // null = in the lobby
 
-    // ---------- साउंड (Web Audio, कोई MP3 नहीं) ----------
+    // ---------- Sound (Web Audio, no MP3s) ----------
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const SOUNDS = {
         hit:  { type: 'sine',     from: 420, to: 420, len: 0.08 },
@@ -158,7 +158,7 @@
         goal: { type: 'triangle', from: 600, to: 900, len: 0.35 },
     };
     function playSound(name) {
-        // ब्राउज़र पहले टच से पहले आवाज़ नहीं चलने देता
+        // browsers block audio until the first touch
         if (audioCtx.state !== 'running') return;
         const s = SOUNDS[name], t = audioCtx.currentTime;
         const osc = audioCtx.createOscillator();
@@ -178,9 +178,9 @@
         });
     }
 
-    // ---------- सर्वर से जुड़ाव ----------
+    // ---------- Server connection ----------
     function join(code, create) {
-        $('lobbyMsg').textContent = 'जुड़ रहे हैं...';
+        $('lobbyMsg').textContent = 'Joining...';
         socket.emit('join_game', { code, create }, (res) => {
             if (res.error) {
                 showLobby(res.error);
@@ -202,7 +202,7 @@
         $('lobby').hidden = false;
     }
 
-    // लिंक से आए हों या नेटवर्क टूटकर वापस जुड़ा हो, सीधे उसी room में जाएँ
+    // opened from a link, or reconnected after a network drop: go straight to that room
     socket.on('connect', () => {
         const code = roomCode || new URLSearchParams(location.search).get('room');
         if (code) join(code, true);
@@ -219,7 +219,7 @@
     });
     $('shareBtn').addEventListener('click', async () => {
         const url = location.href;
-        // share और clipboard सिर्फ HTTPS/localhost पर मिलते हैं
+        // share and clipboard are only available on HTTPS/localhost
         if (navigator.share) {
             navigator.share({ title: 'Neon Air Hockey', text: `Room code: ${roomCode}`, url }).catch(() => {});
         } else if (navigator.clipboard) {
@@ -227,7 +227,7 @@
             $('shareBtn').textContent = '✅ Copied';
             setTimeout(() => { $('shareBtn').textContent = '🔗 ' + roomCode; }, 1200);
         } else {
-            prompt('यह लिंक दोस्तों को भेजें:', url);
+            prompt('Send this link to your friends:', url);
         }
     });
 
@@ -253,7 +253,7 @@
     });
     $('restartBtn').addEventListener('click', () => socket.emit('restart_game'));
 
-    // ---------- टच / माउस ----------
+    // ---------- Touch / mouse ----------
     let target = null;
     function onPointer(e) {
         if (mySlot === -1 || !(e.buttons & 1)) return;
@@ -270,7 +270,7 @@
     });
     canvas.addEventListener('pointermove', onPointer);
 
-    // ---------- ड्रॉइंग ----------
+    // ---------- Drawing ----------
     function circle(x, y, r) {
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -331,14 +331,14 @@
             ctx.fillText(`TEAM ${state.winner.toUpperCase()} WINS!`, W / 2, H / 2);
             ctx.fillStyle = '#fff';
             ctx.font = '20px sans-serif';
-            ctx.fillText('फिर से खेलने के लिए Restart दबाएँ', W / 2, H / 2 + 45);
+            ctx.fillText('Press Restart to play again', W / 2, H / 2 + 45);
         }
     }
 
     let lastSent = 0;
     function frame(now) {
         if (target && now - lastSent > 14) {
-            socket.emit('move_paddle', target);  // 120Hz स्क्रीन पर भी ~60 बार/सेकंड
+            socket.emit('move_paddle', target);  // ~60 times/second even on 120Hz screens
             lastSent = now;
             target = null;
         }
@@ -347,7 +347,7 @@
     }
     requestAnimationFrame(frame);
 
-    // ---------- PWA इंस्टॉल (सिर्फ HTTPS या localhost पर) ----------
+    // ---------- PWA install (HTTPS or localhost only) ----------
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 
     let installPrompt = null;

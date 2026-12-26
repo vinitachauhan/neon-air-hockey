@@ -1,46 +1,46 @@
 # Neon Air Hockey 4P
 
-2 vs 2 ऑनलाइन एयर हॉकी। हर खिलाड़ी अपने फोन से खेलता है। पहले 7 गोल करने वाली टीम जीतती है।
+2 vs 2 online air hockey. Everyone plays from their own phone. The first team to score 7 goals wins.
 
-## एक ही Wi-Fi / Hotspot पर
+## On the same Wi-Fi / hotspot
 
 ```
 pip install -r requirements.txt
 python app.py
 ```
 
-टर्मिनल में दिखने वाला `http://192.168.x.x:5000` जैसा लिंक सभी दोस्त अपने फोन के ब्राउज़र में खोलें।
-पेज न खुले तो Windows Firewall में Python को Private network की अनुमति दें।
+The terminal prints a link like `http://192.168.x.x:5000`. Everyone opens it in their phone's browser.
+If the page does not open, allow Python on Private networks in Windows Firewall.
 
-इस तरीके में गेम ब्राउज़र में चलता है। असली ऐप की तरह इंस्टॉल करने के लिए HTTPS ज़रूरी है (नीचे देखें)।
+This way the game runs in the browser. Installing it as a real app requires HTTPS (see below).
 
-## इंटरनेट पर + ऐप इंस्टॉल (Render)
+## Over the internet + app install (Render)
 
-सारी सेटिंग [render.yaml](render.yaml) में है।
+All settings are in [render.yaml](render.yaml).
 
-1. यह फोल्डर GitHub repo में push करें।
-2. [dashboard.render.com](https://dashboard.render.com) पर GitHub से login करें।
-3. **New > Blueprint** दबाएँ और इस repo के आगे **Connect** दबाएँ।
-4. Blueprint का नाम भरें, branch चुनें और **Deploy Blueprint** दबाएँ।
-5. Deploy पूरा होने पर मिला `https://...onrender.com` लिंक फोन में खोलें।
-   - Android Chrome: **📲 Install** बटन, या मेन्यू ⋮ > Install app
+1. Push this folder to a GitHub repo.
+2. Log in to [dashboard.render.com](https://dashboard.render.com) with GitHub.
+3. Click **New > Blueprint**, then **Connect** next to this repo.
+4. Enter a Blueprint name, choose the branch and click **Deploy Blueprint**.
+5. When the deploy finishes, open the `https://...onrender.com` link on your phone.
+   - Android Chrome: the **📲 Install** button, or menu ⋮ > Install app
    - iPhone Safari: Share > Add to Home Screen
 
-Free plan की सीमाएँ:
+Free plan limits:
 
-- 15 मिनट तक कोई न खेले तो सर्वर सो जाता है। अगली बार खुलने में लगभग 1 मिनट लगता है।
-- CPU सिर्फ 0.1 core है, इसलिए 4 खिलाड़ियों के साथ गेम अटक सकता है। अटके तो Render में बड़ा plan चुनें।
-- महीने में 5 GB data मिलता है। 4 खिलाड़ियों का एक room लगभग 0.27 GB प्रति घंटा लेता है, यानी कुल करीब 18 घंटे का खेल।
+- The server goes to sleep after 15 minutes without players. Waking it up takes about 1 minute.
+- It only has 0.1 CPU core, so the game may lag with 4 players. If it does, choose a bigger plan on Render.
+- It includes 5 GB of data per month. One room with 4 players uses about 0.27 GB per hour, so that is roughly 18 hours of play.
 
-## Room code
+## Room codes
 
-- **नया Room बनाएँ** दबाने पर 4 अक्षरों का code मिलता है, जो ऊपर 🔗 बटन पर दिखता है।
-- दोस्त वही code डालकर **Join** करें, या 🔗 दबाकर उन्हें सीधा लिंक भेजें।
-- हर room का मैच और स्कोर अलग है। आखिरी खिलाड़ी के जाते ही room बंद हो जाता है।
-- Wi-Fi पर खेलते समय लिंक `localhost` वाले पेज से न भेजें, वह दोस्तों के फोन पर नहीं खुलेगा। Code हर हाल में चलेगा।
+- **Create Room** gives you a 4-character code, shown on the 🔗 button at the top.
+- Friends enter that code and press **Join**, or you press 🔗 to send them a direct link.
+- Each room has its own match and score. A room closes when its last player leaves.
+- When playing over Wi-Fi, do not share the link from a `localhost` page: it will not open on your friends' phones. The code always works.
 
-## नियम
+## Rules
 
-- हर room में पहले 4 लोग खिलाड़ी बनते हैं: P1, P3 = Red और P2, P4 = Blue। बाकी दर्शक रहते हैं और जगह खाली होते ही अपने-आप खेल में आ जाते हैं।
-- एक साथ 5 तक room चलते हैं (`app.py` में `MAX_ROOMS`)। इससे ज़्यादा पर गेम अटकने लगता है, इसलिए पहले सर्वर की क्षमता जाँचकर ही बढ़ाएँ।
-- स्कोर, स्पीड वगैरह `app.py` के ऊपर दिए constants से बदलें।
+- The first 4 people in a room are players: P1, P3 = Red and P2, P4 = Blue. Everyone else is a spectator and joins the game automatically when a slot opens up.
+- Up to 5 rooms can run at once (`MAX_ROOMS` in `app.py`). The game starts to lag beyond that, so check your server's capacity before raising it.
+- To change the winning score, speed and so on, edit the constants at the top of `app.py`.
