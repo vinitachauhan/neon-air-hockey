@@ -1,4 +1,5 @@
 import dgram from 'node:dgram';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 
@@ -14,8 +15,14 @@ const MAX_ROOMS = 20; // load test: 30 full rooms still ran at 60 updates/s on a
 
 const app = express();
 app.disable('x-powered-by');
-// on Vercel the CDN serves public/ instead
-app.use(express.static(path.join(import.meta.dirname, 'public')));
+// On Vercel the CDN serves public/ and express.static/sendFile do not work,
+// but "/" still comes here, so the page is read once and sent directly.
+const publicDir = path.join(import.meta.dirname, 'public');
+const indexHtml = readFileSync(path.join(publicDir, 'index.html'), 'utf8');
+app.get('/', (req, res) => {
+  res.set('Cache-Control', 'no-cache').type('html').send(indexHtml);
+});
+app.use(express.static(publicDir));
 
 const server = createServer(app);
 const io = new Server(server, { serveClient: false, maxHttpBufferSize: 10_000 });
