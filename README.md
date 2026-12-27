@@ -5,12 +5,12 @@
 ## On the same Wi-Fi / hotspot
 
 ```
-pip install -r requirements.txt
-python app.py
+npm install
+npm start
 ```
 
-The terminal prints a link like `http://192.168.x.x:5000`. Everyone opens it in their phone's browser.
-If the page does not open, allow Python on Private networks in Windows Firewall.
+Requires [Node.js](https://nodejs.org) 22 or newer. The terminal prints a link like `http://192.168.x.x:5000`. Everyone opens it in their phone's browser.
+If the page does not open, allow Node.js on Private networks in Windows Firewall.
 
 This way the game runs in the browser. Installing it as a real app requires HTTPS (see below).
 
@@ -48,5 +48,5 @@ Vercel closes every connection after 5 minutes on the free plan. Players reconne
 ## Rules
 
 - The first 4 people in a room are players: P1, P3 = Red and P2, P4 = Blue. Everyone else is a spectator and joins the game automatically when a slot opens up.
-- Up to 5 rooms can run at once (`MAX_ROOMS` in `app.py`). The game starts to lag beyond that, so check your server's capacity before raising it.
-- To change the winning score, speed and so on, edit the constants at the top of `app.py`.
+- Up to 20 rooms can run at once (`MAX_ROOMS` in `server.js`). Small servers may handle fewer, so check yours before raising it.
+- To change the winning score, speed and so on, edit the constants at the top of `game.js`.

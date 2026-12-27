@@ -1,10 +1,9 @@
 services:
   - type: web
     name: neon-air-hockey
-    runtime: python
+    runtime: node
     plan: free
     region: singapore
-    buildCommand: pip install -r requirements.txt
-    # keep workers at 1: rooms live in the memory of a single process
-    startCommand: gunicorn --worker-class gthread --workers 1 --threads 100 --bind 0.0.0.0:$PORT app:app
+    buildCommand: npm ci
+    startCommand: npm start
     healthCheckPath: /manifest.json
